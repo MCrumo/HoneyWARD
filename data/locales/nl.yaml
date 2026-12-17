@@ -1,0 +1,62 @@
+# Synthetic patient names for sites in the Netherlands (country: NL).
+# Lists are ordered roughly by frequency (most common first, after the Meertens Institute
+# surname data and CBS/SVB given-name statistics) and are sampled with weights that fall
+# with the rank. Names are random combinations: any match with a real person is coincidental.
+# Surnames keep their prefix (tussenvoegsel) as one string, e.g. "de Vries", "van den Berg";
+# a small share of names reflects the Turkish, Moroccan and Surinamese communities.
+country: NL
+ward: IC                       # intensive care (Intensive Care, "IC") as Dutch hospitals label it
+patient_id_digits: 7           # hospital patient number
+name_case: as-is               # Dutch systems keep mixed case ("de Vries", "Jansen")
+surnames_per_patient: 1
+compound_given_probability: 0.0
+partner_name_probability: 0.25 # women registered with the partner's name first: "Jansen-de Vries"
+                               # (older women mostly; applied to female patients only)
+cohort_split_year: 1970
+
+given:
+  female:
+    older: [Maria, Johanna, Cornelia, Anna, Wilhelmina, Elisabeth, Hendrika, Catharina,
+            Geertruida, Adriana, Petronella, Jacoba, Margaretha, Antonia, Gerarda, Neeltje,
+            Grietje, Aaltje, Alida, Theodora, Francisca, Helena, Christina, Dirkje, Jannetje,
+            Trijntje, Engelina, Hilda, Ria, Annie, Truus, Riet, Joke, Wilma, Ineke, Marja,
+            Anja, Gerda, Henny, Corrie, Tineke, Els, Willy, Rita, Thea, Ans, Greet, Mies,
+            Bep, Tonny]
+    younger: [Monique, Sandra, Linda, Patricia, Esther, Marieke, Anouk, Femke, Sanne, Lisa,
+              Eva, Emma, Julia, Sophie, Lotte, Fleur, Iris, Saskia, Ilse, Mirjam, Annemiek,
+              Karin, Yvonne, Petra, Marloes, Inge, Hanneke, Willemijn, Floor, Roos, Maud,
+              Lieke, Nienke, Evi, Merel, Jolanda, Bianca, Danielle, Judith, Renate, Kim,
+              Naomi, Laura, Anna, Tessa, Sara, Fatima, Yasmina, Elif, Zeynep]
+    compound_second: []
+  male:
+    older: [Johannes, Cornelis, Hendrik, Jan, Willem, Gerrit, Pieter, Jacobus, Adrianus,
+            Petrus, Theodorus, Antonius, Wilhelmus, Gerardus, Franciscus, Hendrikus, Dirk,
+            Jacob, Klaas, Albert, Arie, Hermanus, Bernardus, Martinus, Nicolaas, Lambertus,
+            Teunis, Huibert, Gijsbert, Evert, Kees, Henk, Piet, Wim, Gert, Ad, Ton, Hans,
+            Joop, Kees, Bert, Harry, Frans, Theo, Rinus, Sjaak, Jaap, Hennie, Gerard, Leo]
+    younger: [Peter, Marcel, Erik, Mark, Martijn, Jeroen, Bas, Dennis, Thomas, Daan, Sem,
+              Lucas, Bram, Tim, Ruben, Niels, Joost, Stefan, Rob, Frank, Paul, Rik, Sander,
+              Jasper, Wouter, Koen, Thijs, Jesse, Lars, Stijn, Gijs, Teun, Luuk, Max, Finn,
+              Jens, Tom, Michiel, Remco, Vincent, Robin, Nick, Kevin, Patrick, Mohamed,
+              Ahmed, Youssef, Mehmet, Emre, Ricardo]
+    compound_second: []
+
+surnames: [de Jong, Jansen, de Vries, van den Berg, van Dijk, Bakker, Janssen, Visser, Smit,
+           Meijer, de Boer, Mulder, de Groot, Bos, Vos, Peters, Hendriks, van Leeuwen, Dekker,
+           Brouwer, de Wit, Dijkstra, Smits, de Graaf, van der Meer, van der Linden, Kok,
+           Jacobs, de Haan, Vermeulen, van den Heuvel, van der Veen, van den Broek, de Bruijn,
+           de Bruin, van der Heijden, Schouten, van Beek, Willems, van Vliet, van de Ven,
+           Hoekstra, Maas, Verhoeven, Koster, van Dam, van der Wal, Prins, Blom, Huisman,
+           Peeters, de Jonge, Kuipers, van Veen, Post, Kuiper, Veenstra, Kramer, van den Brink,
+           Scholten, van Wijk, Postma, Martens, Vink, de Ruiter, Timmermans, Groen, Gerritsen,
+           Jonker, van Loon, Boer, van der Velde, Willemsen, Smeets, de Lange, de Vos, Bosch,
+           van Dongen, Schipper, de Koning, van der Laan, Koning, van der Velden, Driessen,
+           van Doorn, Hermans, Evers, van den Bosch, van der Meulen, Hofman, Bosman, Wolters,
+           Sanders, van der Horst, Mol, Kuijpers, Molenaar, van de Pol, de Leeuw, Verbeek,
+           Wouters, Hoogendoorn, Bouwman, Huizinga, Jongsma, de Wilde, Brink, Pieters,
+           Claassen, van Rijn, Aarts, Goossens, Jaspers, Meester, Rutten, van Es, Verschuren,
+           Dijkman, Lammers, Nijhuis, Oosterhuis, Wijnands, Bruinsma, Veldman, Boersma,
+           van der Ploeg, van Rooij, Kroon, Schreurs, Zwart, Veenman, Wolf, Haverkamp,
+           Bijl, de Kok, Hoek, Rietveld, Koopman, ter Horst, Spijkerman, Oudejans,
+           Yilmaz, Kaya, Demir, Sahin, Celik, Ozturk, El Amrani, Bakkali, El Idrissi,
+           Benali, Bouzid, Ait Hamou, Ramdin, Sewnath, Pinas, Biharie]

@@ -1,0 +1,38 @@
+--- drivers/tty/serial/8250/8250_port.c.orig
++++ drivers/tty/serial/8250/8250_port.c
+@@ -3133,3 +3133,30 @@
+-static const struct uart_ops serial8250_pops = {
++/*
++ * Digi's own serial driver has an RTS-toggle ioctl that Digi's seriald issues
++ * for every port: _IOW('R', 0x0e, 12 bytes) = toggle value, pre-delay and
++ * post-delay. Mainline has no such call, so seriald logs "failed to change
++ * portN for RTS toggle". Accept it so the firmware's port setup completes;
++ * the setting itself is not applied.
++ */
++struct digi_rts_toggle {
++	__s32 value;
++	__u32 pre_delay;
++	__u32 post_delay;
++};
++
++#define DIGI_TIOCSRTSTOGGLE	_IOW('R', 0x0e, struct digi_rts_toggle)
++
++static int serial8250_ioctl(struct uart_port *port, unsigned int cmd,
++			    unsigned long arg)
++{
++	struct digi_rts_toggle rt;
++
++	if (cmd != DIGI_TIOCSRTSTOGGLE)
++		return -ENOIOCTLCMD;
++	if (copy_from_user(&rt, (void __user *)arg, sizeof(rt)))
++		return -EFAULT;
++	return 0;
++}
++
++static const struct uart_ops serial8250_pops = {
+ 	.tx_empty	= serial8250_tx_empty,
+ 	.set_mctrl	= serial8250_set_mctrl,
+@@ -3154,2 +3181,3 @@
+ 	.verify_port	= serial8250_verify_port,
++	.ioctl		= serial8250_ioctl,
+ #ifdef CONFIG_CONSOLE_POLL

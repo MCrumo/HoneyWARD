@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Generated sites and build artefacts
+sites/
+out/
+*.lock.json
+.build-stamp
+
+# Secrets and keys (never commit)
+*.key
+*.pem
+keys/
+
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/

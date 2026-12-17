@@ -1,0 +1,84 @@
+# Medical honeypot site: simplified overview.
+# The detailed version is site-architecture.d2. Keep both in sync with framework/mhgen.py.
+# Render: d2 --layout elk site-overview.d2 site-overview.pdf   (or .svg / .png)
+
+direction: right
+
+classes: {
+  internet: {style: {fill: "#eeeeee"; stroke: "#888888"; font-size: 22}}
+  edge: {style: {fill: "#fde9d9"; stroke: "#e07b39"; font-size: 22}}
+  firmware: {style: {fill: "#dbe9f8"; stroke: "#3a78c2"; font-size: 22}}
+  software: {style: {fill: "#dff3e3"; stroke: "#3c9a5f"; font-size: 22}}
+  compose: {style: {fill: "#f4f9fe"; stroke: "#1d63ed"; stroke-width: 4; font-size: 22; font-color: "#1d63ed"; bold: true}}
+  device: {style: {fill: "#ece2f6"; stroke: "#7b4fb3"; font-size: 20}}
+  control: {style: {fill: "#fbe3e3"; stroke: "#c0392b"; font-size: 20}}
+  observe: {style: {fill: "#e3f4f6"; stroke: "#1f8a99"; font-size: 20}}
+  data: {shape: cylinder; style: {fill: "#fff6d5"; stroke: "#c9a227"; font-size: 20}}
+  planned: {style: {fill: "#ffffff"; stroke: "#999999"; stroke-dash: 5; font-color: "#666666"; font-size: 22}}
+  note: {shape: page; style: {fill: "#ffffff"; stroke: "#555555"; font-size: 20}}
+}
+
+title: |md
+  # A HoneyWARD site
+| {near: top-center}
+
+visitors: "Internet\nscanners · bots · attackers" {class: internet; shape: person}
+us: "Operator" {class: internet; shape: person}
+
+vps: "VPS forwarder (public IP)\nWireGuard: forwards every port\nmanagement VPN hub" {class: internet}
+
+host: "Honeypot host" {
+  style.font-size: 24
+
+  compose: "docker compose, generated from site.yaml · every box is a container" {
+    class: compose
+
+    tunnel: "Tunnel\nWireGuard to the VPS" {class: edge}
+    fw: "Firewall\nlimited egress · kill switch\nprivate ranges blocked" {class: control}
+
+    digi: "Digi Connect EZ 4 WS\nREAL FIRMWARE emulated in QEMU\nSSH 22 · web 80/443 · serial → TCP 4001–4004" {class: firmware}
+
+    devices: "Simulated clinical devices (no network)" {
+      class: device
+      grid-columns: 1
+      p1: "Port 1 · Blood gas analyser (ASTM)" {class: device}
+      p2: "Port 2 · Pulse oximeter Masimo (ASCII)" {class: device}
+      p3: "Port 3 · Bedside monitor (HL7)" {class: device}
+      p4: "Port 4 · Philips IntelliVue (binary)" {class: device}
+    }
+
+    pacs: "PACS — Orthanc\nREAL SOFTWARE\nDICOM 104 · 11112 · web 8042" {class: software}
+    oie: "Integration engine — OIE (Mirth)\nREAL SOFTWARE · admin web 8443" {class: software}
+
+    obs: "Observation\ncapture (pcap, Zeek) · service logs\ncollector → events (L0–L5)" {class: observe}
+    grafana: "Grafana\n4 dashboards\n(management VPN only)" {class: observe}
+
+    tunnel -> digi: "22 · 80/443 · 4001–4004"
+    tunnel -> pacs: "104 · 11112 · 8042"
+    tunnel -> oie: "8443"
+    digi <-> devices: "serial cable\n(emulated)"
+    oie -> digi: "collects HL7\nfrom port 3" {style.stroke-dash: 3}
+    digi -> fw: "egress" {style: {stroke: "#c0392b"; stroke-dash: 4}}
+    pacs -> fw: "egress" {style: {stroke: "#c0392b"; stroke-dash: 4}}
+    oie -> fw: "egress" {style: {stroke: "#c0392b"; stroke-dash: 4}}
+    fw -> tunnel: "only via the VPS" {style: {stroke: "#c0392b"; stroke-dash: 4}}
+    tunnel -> obs: "capture" {style.stroke: "#1f8a99"}
+    obs -> grafana {style.stroke: "#1f8a99"}
+  }
+
+  patients: "Synthetic patients = honeytokens\n(ES or NL; same IDs in every service)" {class: data}
+  compose.devices -> patients {style: {stroke: "#c9a227"; stroke-dash: 2}}
+  compose.pacs -> patients {style: {stroke: "#c9a227"; stroke-dash: 2}}
+  compose.oie -> patients {style: {stroke: "#c9a227"; stroke-dash: 2}}
+}
+
+visitors -> vps
+vps <-> host.compose.tunnel: "WireGuard"
+us -> vps: "management VPN" {style.stroke-dash: 4}
+
+legend: |md
+  **Blue:** real firmware emulated · **Green:** real software · **Purple:** simulated devices · **Red:** containment ·
+  **Teal:** observation · **Yellow:** honeytokens · **Orange:** network edge
+
+  The attacker sees one public IP with 11 open ports. Egress only from the exposed services, limited, through the VPS.
+| {near: bottom-center}

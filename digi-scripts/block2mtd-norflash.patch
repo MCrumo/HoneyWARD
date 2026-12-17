@@ -1,0 +1,13 @@
+--- drivers/mtd/devices/block2mtd.c.orig
++++ drivers/mtd/devices/block2mtd.c
+@@ -315,8 +315,8 @@
+ 	dev->mtd.erasesize = erase_size;
+ 	dev->mtd.writesize = 1;
+ 	dev->mtd.writebufsize = PAGE_SIZE;
+-	dev->mtd.type = MTD_RAM;
+-	dev->mtd.flags = MTD_CAP_RAM;
++	dev->mtd.type = MTD_NORFLASH;
++	dev->mtd.flags = MTD_CAP_NORFLASH;
+ 	dev->mtd._erase = block2mtd_erase;
+ 	dev->mtd._write = block2mtd_write;
+ 	dev->mtd._sync = block2mtd_sync;

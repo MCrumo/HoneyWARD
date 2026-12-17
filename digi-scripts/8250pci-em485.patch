@@ -1,0 +1,10 @@
+--- drivers/tty/serial/8250/8250_pci.c.orig
++++ drivers/tty/serial/8250/8250_pci.c
+@@ -4199,5 +4199,7 @@
+ 
+ 	uart.port.dev = &dev->dev;
++	uart.port.rs485_config = serial8250_em485_config;
++	uart.port.rs485_supported = serial8250_em485_supported;
+ 
+ 	for (i = 0; i < nr_ports; i++) {
+ 		if (quirk->setup(priv, board, &uart, i))

@@ -1,0 +1,27 @@
+{
+    "auth": {
+        "group": {
+            "admin": {
+                "acl": {
+                    "shell": {
+                        "enable": true
+                    }
+                }
+            }
+        }
+    },
+    "schema": {
+        "version": "1345"
+    },
+    "serial": {
+        "port2": {
+            "label": "UCI-B03 SpO2",
+            "service": {
+                "tcp": {
+                    "conn_type": "tcp",
+                    "enable": true
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,112 @@
+# Example site: one Digi Connect EZ 4 WS in an ICU, with the unit's blood gas analyser
+# on port 1, a bedside pulse oximeter on port 2 and two bedside monitors of different
+# makes on ports 3 and 4 (beds 5 and 8).
+site: example-clinic
+seed: 2026                 # same seed -> same identities; change it for a new site
+country: ES                # patient names and conventions: ES or NL (framework/data/locales/)
+
+exposure:
+  mode: local              # local: ports on host.bind (development VM, tests)
+                           # wireguard: behind the VPS forwarder; the services listen only on
+                           # the tunnel address and all egress leaves through the tunnel
+  # wireguard:
+  #   address: 10.66.0.2/32                         # the host's address in the tunnel
+  #   private_key_file: /etc/mh/keys/honeypot.key   # outside the repository, chmod 600
+  #   peer:
+  #     public_key: "<the VPS's WireGuard public key>"
+  #     endpoint: vps.example.net:51820
+  #     keepalive: 25                               # the host is behind NAT
+
+host:
+  bind: 127.0.0.1          # local mode only: address the published ports listen on
+
+paths:                     # on the machine that runs the site (kernel and squashfs are mounted
+                           # read-only into the Digi container; scripts and simulators go into the images)
+  scripts: ./digi-scripts
+  simulators: ./simulators
+  squashfs: /path/to/digi-connect-ez4ws/extracted/0.squashfs   # you provide the Digi firmware
+  kernel: /path/to/linux/arch/arm64/boot/Image   # built with digi-scripts/build-kernel.sh
+
+patients:                  # synthetic patients; every ID is a honeytoken
+  ward: UCI                # default from the country file (ES: UCI, NL: IC)
+  count: 12                # ICU census: one per bed, seen by the bedside devices and the PACS
+  archive: 300             # PACS-only patients (discharged, other departments), studies over 2 years
+
+pacs:                      # real Orthanc in Docker with one chest X-ray study per patient
+  name: PACS-UCI
+  aet: PACS_HOSP
+  institution: HOSPITAL UNIVERSITARI
+  dicom_ports: [104, 11112] # the most common real pair; at most 3 (honeypot signal beyond)
+  web_port: 8042            # Orthanc Explorer 2 and REST API, behind a login
+  web_user: orthanc         # default credentials orthanc/orthanc: a common real misconfiguration
+  web_password: orthanc     #   (exposed PACS with weak or no authentication are a common real misconfiguration)
+  allow_anyone: true        # any AE may C-FIND / C-GET / C-STORE: the usual exposed-PACS mistake
+  vulnerable: true          # enable CVE-2023-33466 (file overwrite -> RCE), as the Debian package ships it
+  viewer: stone             # Stone Web Viewer (+ DICOMweb), as most real installations have; or none
+
+integration:               # real integration engine collecting the HL7 monitor
+  software: mirth-4.4.0     # mirth-4.4.0 (vulnerable to CVE-2023-43208, on purpose) or oie-4.7.0 (patched)
+  web_port: 8443            # public port of its administrator web/API (local 9443 on the host)
+
+reset:                     # nightly reset of the vulnerable services to a clean golden snapshot
+  enabled: true
+  time: "04:00"            # local time of the reset (HH:MM); up.sh prints the cron line to add
+  services: [pacs, oie, digi-icu]   # wiped and restored each night (default: all vulnerable + Digi)
+  forensics:               # saved on the host before each reset (tune to the host disk)
+    max_file_mb: 50
+    max_total_mb: 500
+    max_files: 200
+
+egress:                    # controlled egress (data control), applied by the firewall service.
+                           # Without this block nothing may go out. It leaves through the tunnel
+                           # with exposure.mode wireguard, directly otherwise. Connections to private,
+                           # loopback, link-local, CGN and multicast ranges are always dropped.
+  allow_from: [digi-icu, oie, pacs]  # services an attacker can reach and may make download something
+  protocols: [dns, http, https]      # also: ftp (control connection only)
+  dns_servers: [9.9.9.9, 149.112.112.112]  # resolvers of the exposed services (Quad9); their
+                                     # queries then follow this policy and the tunnel
+  new_connections_per_hour: 20       # per service, DNS apart
+  dns_per_hour: 120
+  bandwidth_kbit: 256                # per service, each direction, egress connections only
+  daily_volume_mb: 50                # kill switch above this (egress cut until the firewall restarts)
+  blocked_attempts_per_hour: 200     # kill switch above this (e.g. the unit scanning)
+  kill_switch: true
+
+observer:                  # capture of all the site's traffic (tunnel interface, or a mirror of
+                           # the exposed services' networks in local mode): pcap ring + Zeek
+  pcap_ring_mb: 2048       # total size of the pcap ring (oldest files overwritten)
+  pcap_file_mb: 64         # size of each pcap file (gzip-compressed once full)
+  zeek_retention_days: 45  # Zeek logs older than this are deleted; covers the 5-week exposure
+
+grafana:                   # dashboard on the collector's database; login required (password in
+                           # site.lock.json). Only on a management address, never the honeypot's.
+  listen: 127.0.0.1        # deployment: the host's address on the management VPN
+  port: 3000
+
+digis:
+  - name: digi-icu
+    identity: {}           # serial, MAC and password derived from the seed; any can be set here
+    admin_shell: true      # development only: allows the root shell from the admin menu
+    ports:
+      1:
+        label: "UCI-GAS ABL800"
+        service: tcp       # raw TCP 4001, no login
+        device: astm-bloodgas
+        consumer: shared   # a simulated LIS holds the port; port sharing hands visitors a copy
+      2:
+        label: "UCI-B03 SpO2"
+        service: tcp       # raw TCP 4002, no login
+        device: masimo-radical7
+        consumer: shared   # a simulated integration engine reads the stream
+      3:
+        label: "UCI-B05 MONITOR"
+        service: tcp       # raw TCP 4003, no login
+        device: nk-bsm-hl7
+        bed: 5             # the monitor sends the patient in bed UCI^05
+        consumer: integration  # the OIE channel collects and acknowledges each message
+      4:
+        label: "UCI-B08 MP50"
+        service: tcp       # raw TCP 4004, no login
+        device: philips-intellivue
+        bed: 8             # Philips IntelliVue MP50 in bed UCI^08; the Digi port runs at 115200
+        consumer: shared   # a simulated integration engine polls the monitor

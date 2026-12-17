@@ -1,0 +1,43 @@
+--- drivers/tty/serial/serial_core.c.orig
++++ drivers/tty/serial/serial_core.c
+@@ -1999,2 +1999,32 @@
+-static void uart_line_info(struct seq_file *m, struct uart_state *state)
++/*
++ * Digi's kernels print the current line settings in /proc/tty/driver/<name>,
++ * and the firmware's runt handler (/etc/runt/update.d/serial) reads them back
++ * (is: os: cs: par: stp:) for the port status shown in the menu and the CLI.
++ * Without them every port shows as "0 0N0".
++ */
++static void uart_line_termios(struct seq_file *m, struct tty_port *port)
++{
++	struct tty_struct *tty = tty_port_tty_get(port);
++	struct ktermios t;
++	const char *par;
++
++	if (!tty)
++		return;
++	t = tty->termios;
++	tty_kref_put(tty);
++
++	if (!(t.c_cflag & PARENB))
++		par = "none";
++	else if (t.c_cflag & CMSPAR)
++		par = (t.c_cflag & PARODD) ? "mark" : "space";
++	else
++		par = (t.c_cflag & PARODD) ? "odd" : "even";
++
++	seq_printf(m, " is:%u os:%u cs:%u par:%s stp:%u",
++		   tty_termios_baud_rate(&t), tty_termios_baud_rate(&t),
++		   tty_get_char_size(t.c_cflag), par,
++		   (t.c_cflag & CSTOPB) ? 2 : 1);
++}
++
++static void uart_line_info(struct seq_file *m, struct uart_state *state)
+ {
+@@ -2033,4 +2063,6 @@
+ 		if (pm_state != UART_PM_STATE_ON)
+ 			uart_change_pm(state, pm_state);
+ 
++		uart_line_termios(m, port);
++
+ 		seq_printf(m, " tx:%u rx:%u",

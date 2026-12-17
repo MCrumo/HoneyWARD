@@ -1,0 +1,24 @@
+# Known Internet-wide scanning and research organisations, matched (case-insensitive
+# substring) against the AS organisation name from the offline DB-IP ASN database.
+# Used to tag automated scanning apart from other sources; no live lookup (reverse DNS
+# from the honeypot would reveal its location to whoever controls the PTR zone).
+# Names as they appear in the ASN registry; review against each project's published
+# scanner information before relying on the tag.
+scanners:
+  Censys: [censys]
+  Shodan: [shodan]
+  Shadowserver: [shadowserver]
+  Palo Alto Cortex Xpanse: [palo alto networks]
+  Driftnet (internet-measurement.com): [internet measurement, driftnet]
+  ONYPHE: [onyphe]
+  BinaryEdge: [binaryedge]
+  Stretchoid: [stretchoid]
+  LeakIX: [leakix]
+  Recyber: [recyber]
+  Alpha Strike Labs: [alpha strike]
+  CyberResilience: [cyberresilience]
+  Bitsight: [bitsight]
+  Rapid7 (Project Sonar): [rapid7]
+  Criminal IP: [ai spera, criminal ip]
+  Hadrian: [hadrian]
+  Academic scanning (TUM, Michigan, etc.): [technische universitaet muenchen, university of michigan, merit network]

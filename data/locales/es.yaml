@@ -1,0 +1,62 @@
+# Synthetic patient names for sites in Spain (country: ES).
+# Lists are ordered roughly by frequency (most common first, after INE statistics) and are
+# sampled with weights that fall with the rank, so common names appear more often. Names
+# are random combinations: any match with a real person is coincidental.
+# Catalan names are included because the reference deployment is in Barcelona.
+country: ES
+ward: UCI                      # default ward code when the site file does not set one
+patient_id_digits: 8           # medical record number (NHC)
+name_case: upper               # upper case without accents, as Spanish hospital systems
+                               # usually export names over ASTM, HL7 and DICOM
+surnames_per_patient: 2        # first and second surname
+compound_given_probability: 0.25   # "MARIA CARMEN", "JOSE LUIS" (mostly older patients)
+partner_name_probability: 0.0      # Spanish women keep their surnames
+cohort_split_year: 1970        # born before -> "older" given names, otherwise "younger"
+
+given:
+  female:
+    older: [Maria, Carmen, Josefa, Isabel, Dolores, Pilar, Teresa, Ana, Francisca, Antonia,
+            Rosa, Mercedes, Concepcion, Montserrat, Rosario, Manuela, Encarnacion, Juana,
+            Angeles, Remedios, Julia, Esperanza, Amparo, Nuria, Asuncion, Lourdes, Margarita,
+            Elena, Rafaela, Ramona, Josefina, Consuelo, Milagros, Natividad, Inmaculada,
+            Catalina, Victoria, Emilia, Trinidad, Luisa, Gloria, Ascension, Eulalia, Neus,
+            Merce, Roser, Teresa, Nuria, Assumpta, Rosalia, Joaquina, Agustina, Matilde]
+    younger: [Laura, Cristina, Marta, Lucia, Sara, Paula, Elena, Raquel, Silvia, Patricia,
+              Sandra, Beatriz, Monica, Noelia, Andrea, Rocio, Alba, Irene, Nerea, Sonia,
+              Eva, Yolanda, Susana, Natalia, Marina, Claudia, Alicia, Veronica, Lorena, Ines,
+              Miriam, Judit, Laia, Anna, Mireia, Gemma, Ainhoa, Tania, Vanessa, Esther,
+              Nuria, Carla, Julia, Martina, Aitana, Clara, Ariadna, Berta, Jana, Olga]
+    compound_second: [Carmen, Pilar, Dolores, Isabel, Teresa, Jose, Angeles, Luisa, Rosa,
+                      Mercedes, Asuncion, Concepcion, Jesus, Montserrat, Elena, Victoria]
+  male:
+    older: [Antonio, Jose, Manuel, Francisco, Juan, Pedro, Jesus, Angel, Miguel, Rafael,
+            Ramon, Joaquin, Luis, Vicente, Enrique, Fernando, Andres, Jaime, Salvador,
+            Alfonso, Emilio, Agustin, Julian, Tomas, Domingo, Gregorio, Felipe, Mariano,
+            Joan, Josep, Jordi, Pere, Lluis, Ricardo, Eduardo, Victor, Juli, Ignacio,
+            Santiago, Benito, Ernesto, Ginés, Leandro, Valentin, Cristobal, Bernardo,
+            Esteban, Martin, Nicolas, Arturo]
+    younger: [David, Javier, Daniel, Carlos, Alejandro, Sergio, Pablo, Jorge, Alberto, Ivan,
+              Ruben, Oscar, Adrian, Raul, Diego, Alvaro, Marc, Pau, Albert, Xavier, Oriol,
+              Victor, Roberto, Mario, Hugo, Gonzalo, Marcos, Iker, Aitor, Hector, Samuel,
+              Guillermo, Rodrigo, Ismael, Joel, Eric, Arnau, Nil, Pol, Gerard, Lucas, Mateo,
+              Martin, Izan, Unai, Bruno, Leo, Enzo, Biel, Aleix]
+    compound_second: [Luis, Antonio, Manuel, Maria, Carlos, Ramon, Miguel, Angel, Francisco,
+                      Javier, Ignacio, Enrique, Alberto, Andres, Vicente, Joaquin]
+
+surnames: [Garcia, Rodriguez, Gonzalez, Fernandez, Lopez, Martinez, Sanchez, Perez, Gomez,
+           Martin, Jimenez, Hernandez, Ruiz, Diaz, Moreno, Munoz, Alvarez, Romero, Gutierrez,
+           Alonso, Navarro, Torres, Dominguez, Ramos, Vazquez, Ramirez, Gil, Serrano, Morales,
+           Molina, Blanco, Suarez, Castro, Ortega, Delgado, Ortiz, Marin, Rubio, Nunez,
+           Medina, Sanz, Castillo, Iglesias, Cortes, Garrido, Santos, Guerrero, Lozano, Cano,
+           Cruz, Mendez, Flores, Prieto, Herrera, Penas, Leon, Marquez, Cabrera, Gallego,
+           Calvo, Vidal, Campos, Reyes, Vega, Fuentes, Carrasco, Diez, Aguilar, Caballero,
+           Nieto, Santana, Pascual, Herrero, Montero, Gimenez, Hidalgo, Lorenzo, Vargas,
+           Ibanez, Santiago, Duran, Benitez, Mora, Arias, Vicente, Carmona, Crespo, Roman,
+           Pastor, Soto, Saez, Velasco, Soler, Moya, Esteban, Parra, Bravo, Gallardo, Rojas,
+           Pardo, Merino, Franco, Espinosa, Izquierdo, Lara, Rivas, Silva, Rivera, Casado,
+           Arroyo, Redondo, Camacho, Rey, Vera, Otero, Luque, Galan, Montes, Rios, Sierra,
+           Segura, Carrillo, Marcos, Marti, Soriano, Mendoza, Puig, Ferrer, Serra, Roca,
+           Vila, Pons, Costa, Font, Sole, Riera, Casas, Bosch, Mas, Pujol, Coll, Prat, Valls,
+           Sala, Rovira, Planas, Camps, Badia, Carbonell, Grau, Cases, Vallverdu, Sabate,
+           Domenech, Bonet, Miralles, Llobet, Torrent, Castells, Farre, Ribas, Codina, Oliver,
+           Segarra, Pujadas, Albert, Guerra, Mateo, Ferrando, Tomas, Andreu, Bernal, Vives]
