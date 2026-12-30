@@ -33,6 +33,8 @@ location to whoever controls the PTR zone) and an `internal` flag for our own tr
 firmware's own lookups).
 """
 import functools
+import glob
+import gzip
 import hashlib
 import http.cookiejar
 import ipaddress
@@ -329,8 +331,11 @@ class Tail:
         out = []
         if inode != st.st_ino:
             # rotated: finish the old file if it is still there under another name
-            d = os.path.dirname(self.path)
+            # (same name before the date: a deleted file's inode number is soon used by another)
+            d, name = os.path.split(self.path)
             for f in os.listdir(d):
+                if not f.startswith(os.path.splitext(name)[0] + ".") or f.endswith(".gz"):
+                    continue
                 p = os.path.join(d, f)
                 try:
                     if os.stat(p).st_ino == inode and p != self.path:
@@ -634,19 +639,63 @@ class Collector:
                             (ts, s["interface"], s["pcap_bytes"], s["pcap_cap_bytes"], s["zeek_bytes"],
                              s["disk_bytes"], s["disk_free_bytes"]))
 
+    def parse(self, name, line):
+        self.stats[name][0] += 1
+        try:
+            self.sources[name][1](name, line)
+        except (ValueError, KeyError, TypeError) as e:
+            print(f"{name}: skipped line ({type(e).__name__}: {e}): {line[:120]!r}", file=sys.stderr)
+
+    def catch_up(self, since=None):
+        """Read the Zeek logs written while the collector was stopped, and add what has no event
+        yet. Zeek may have rotated and compressed several files meanwhile, which Tail cannot
+        follow. since: time of the oldest file to read (default: the last sign of life)."""
+        if since is None:
+            since = (self.db.execute("SELECT max(ts) FROM collector").fetchone()[0] or 0) - 120
+        for line in self.tails["conntrack"].lines():
+            self.parse("conntrack", line)
+        for name in [k for k in self.sources if k.startswith("zeek-")]:
+            path = self.sources[name][0]
+            old = [f for f in glob.glob(path[:-4] + ".*-*.log*") if os.path.getmtime(f) >= since]
+            stored = {}
+            for f in sorted(old) + [path]:
+                try:
+                    inode = os.stat(f).st_ino
+                    with (gzip.open if f.endswith(".gz") else open)(f, "rb") as h:
+                        data = h.read()
+                except (OSError, EOFError):
+                    continue
+                end = data.rfind(b"\n") + 1
+                for line in data[:end].decode("utf-8", "replace").split("\n"):
+                    try:
+                        r = json.loads(line)
+                        key = r["uid"], r["ts"]
+                    except (ValueError, KeyError, TypeError):
+                        continue
+                    if key not in stored:       # counted before adding any: requests can share both
+                        stored[key] = self.db.execute(
+                            "SELECT count(*) FROM events WHERE session_id = ? AND ts = ? AND source = ?",
+                            (*key, name)).fetchone()[0]
+                    if stored[key] > 0:
+                        stored[key] -= 1
+                    else:
+                        self.parse(name, line)
+                if f == path:
+                    self.db.execute("INSERT OR REPLACE INTO offsets VALUES (?, ?, ?)", (path, inode, end))
+        self.db.commit()
+        print("catch-up: " + ", ".join(f"{k} {v[1]} events" for k, v in self.stats.items() if k.startswith("zeek-")), flush=True)
+
     def run(self):
         last_health = 0
         print(f"collector: {len(self.sources)} sources -> {DB}", flush=True)
+        self.site.refresh()
+        self.catch_up()
         while True:
             self.site.refresh()
             # NAT first: a Zeek record of an egress connection needs its conntrack entry
             for name in ["conntrack"] + [k for k in self.sources if k != "conntrack"]:
                 for line in self.tails[name].lines():
-                    self.stats[name][0] += 1
-                    try:
-                        self.sources[name][1](name, line)
-                    except (ValueError, KeyError, TypeError) as e:
-                        print(f"{name}: skipped line ({type(e).__name__}: {e}): {line[:120]}", file=sys.stderr)
+                    self.parse(name, line)
             try:
                 self.engine_events()
             except (OSError, ValueError, KeyError) as e:
@@ -664,4 +713,9 @@ class Collector:
 
 
 if __name__ == "__main__":
-    Collector().run()
+    c = Collector()
+    if "--catch-up-all" in sys.argv[1:]:       # with the service stopped: every Zeek log kept
+        c.site.refresh()
+        c.catch_up(0)
+    else:
+        c.run()

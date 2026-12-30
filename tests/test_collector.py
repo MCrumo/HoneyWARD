@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Tests of the collector's rules, without containers:  python3 framework/tests/test_collector.py"""
+import gzip
+import json
 import os
 import sqlite3
 import sys
+import tempfile
 import types
 import unittest
 
@@ -88,6 +91,48 @@ class EngineReset(unittest.TestCase):
         self.assertEqual(count(), 6)
         log += [self.ev(i, 10000 + i) for i in range(4, 1204)]; c.engine_events()
         self.assertEqual(count(), 1206)                  # more than one page
+
+
+class CatchUp(unittest.TestCase):
+    """Zeek's files rotated and compressed while the collector was stopped."""
+
+    def test_rotated_while_stopped(self):
+        with tempfile.TemporaryDirectory() as d:
+            c = mc.Collector.__new__(mc.Collector)
+            c.db = sqlite3.connect(":memory:")
+            c.db.executescript(mc.SCHEMA)
+            http = os.path.join(d, "http.log")
+
+            def store(source, line):
+                r = json.loads(line)
+                c.db.execute("INSERT INTO events (ts, direction, level, action, session_id, source) "
+                             "VALUES (?, 'inbound', 2, 'http-request', ?, ?)", (r["ts"], r["uid"], source))
+            c.sources = {"zeek-http": (http, store), "conntrack": (os.path.join(d, "nat"), store)}
+            c.tails = {k: mc.Tail(c.db, v[0]) for k, v in c.sources.items()}
+            c.stats = {k: [0, 0, None] for k in c.sources}
+
+            def rows(*ids):
+                return "".join(json.dumps({"uid": u, "ts": t}) + "\n" for u, t in ids).encode()
+            with open(http, "wb") as f:
+                f.write(rows(("A", 1.5)))
+            for line in c.tails["zeek-http"].lines():
+                store("zeek-http", line)
+            os.remove(http)                    # its inode can be used again by any of the next files
+            with gzip.open(os.path.join(d, "http.2026-12-30-10-00-00.log.gz"), "wb") as f:
+                f.write(rows(("A", 1.5), ("B", 2.5), ("B", 2.5)))      # two requests, same time
+            with open(os.path.join(d, "http.2026-12-30-11-00-00.log"), "wb") as f:
+                f.write(rows(("C", 3.5)))
+            with open(http, "wb") as f:
+                f.write(rows(("D", 4.5)) + b'{"uid": "E"')             # last line half written
+            uids = lambda: [r[0] for r in c.db.execute("SELECT session_id FROM events ORDER BY ts")]
+            for _ in range(2):                                         # the second adds nothing
+                c.catch_up(0)
+                self.assertEqual(uids(), ["A", "B", "B", "C", "D"])
+            with open(http, "ab") as f:
+                f.write(b', "ts": 5.5}\n')
+            for line in c.tails["zeek-http"].lines():
+                store("zeek-http", line)
+            self.assertEqual(uids(), ["A", "B", "B", "C", "D", "E"])
 
 
 if __name__ == "__main__":
