@@ -108,6 +108,16 @@ tests/fake-vps.sh     reproduce the WireGuard tunnel on one machine
 docs/                 architecture and diagrams
 ```
 
+## Tests and stored events
+
+`python3 tests/test_collector.py` tests the rules that give each event its level (no containers needed). When a rule changes, `docker/collector/mh_reclassify.py` applies it to the events already stored (usage in the file).
+
+## Weekly check
+
+`ops/weekly-check.sh` reviews a deployed site without changing anything on it: containers, capture, nightly reset, disk and the activity of the last 8 days. From the laptop: `ssh <host> 'bash -s' < ops/weekly-check.sh`.
+
+`ops/backup.sh <host> <local folder>` copies the observation data to another computer. They hold visitors' IP addresses: keep them out of repositories and cloud storage.
+
 ## License
 
 Released under the [MIT License](LICENSE).

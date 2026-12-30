@@ -19,12 +19,13 @@ neither loses nor repeats lines, and Zeek's hourly rotation is followed):
 Every event gets an interaction level (the deepest is what counts per source):
   L0 scan                  no completed handshake (SYN only, reset, closed port)
   L1 connect / banner      handshake completed, nothing a service understands sent
-  L2 protocol request      a request in the service's protocol (HTTP, TLS, SSH, DICOM)
+  L2 protocol request      a request in the service's protocol (HTTP, TLS, SSH, DICOM), or a
+                           generic probe sent to a serial port
   L3 authentication        a login attempt (HTTP Basic, SSH)
   L4 data access           a successful login, live device data read from a serial port,
                            or a honeytoken (patient ID, accession number, study UID) used
   L5 action                writes (HTTP POST/PUT/PATCH/DELETE after login, bytes sent to a
-                           medical device's serial port) and any egress started by a service
+                           medical device in a clinical protocol) and any egress started by a service
 plus the source's country and AS (offline DB-IP Lite, CC BY 4.0), a scanner tag (AS
 organisation names in scanners.yaml; no reverse DNS, which would reveal the honeypot's
 location to whoever controls the PTR zone) and an `internal` flag for our own traffic
@@ -61,6 +62,10 @@ RFC1918 = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192
 # engine audit events that change something (anything else is a read)
 ENGINE_WRITE = re.compile(r"update|remove|delete|deploy|undeploy|import|create|halt|stop|start|pause|"
                           r"resume|send|reprocess|clear|set|add|change|enable|disable|upload|restore", re.I)
+# requests that are searches although they use POST
+SEARCH_URI = re.compile(r"/tools/(find|lookup|count-resources)\b")
+# more than this many bytes from a serial port is device data; less is an ACK/NAK
+SERIAL_DATA = 32
 LEVELS = {0: "scan", 1: "connect", 2: "request", 3: "login", 4: "data access", 5: "action"}   # short labels
 
 SCHEMA = """
@@ -87,6 +92,46 @@ CREATE TABLE IF NOT EXISTS collector (ts REAL, source TEXT, lines INTEGER, event
   last_event_ts REAL);
 CREATE TABLE IF NOT EXISTS offsets (path TEXT PRIMARY KEY, inode INTEGER, pos INTEGER);
 """
+
+
+def clinical_protocol(payload):
+    """Clinical protocol of the first bytes a visitor sent to a serial port, or None.
+    Scanners send generic probes (TLS, HTTP, SMB, SOCKS...) to any open port."""
+    if b"MSH|" in payload:
+        return "hl7"
+    if payload == b"\x05" or b"H|\\^&" in payload or re.match(rb"\x05?\x02[0-7][HPOQRCL]\|", payload):
+        return "astm"
+    if payload.startswith(b"\xc0\x11\x01"):
+        return "intellivue"
+    return None
+
+
+def classify_conn(service, kind, state, sent, got, zeek_service, payload=b""):
+    """(level, action) of an inbound connection."""
+    if state in NO_HANDSHAKE:
+        return 0, "scan" if service else "closed-port"
+    if kind == "serial":
+        if sent > 0 and clinical_protocol(payload):
+            return 5, "serial-write"
+        if got > SERIAL_DATA:
+            return 4, "serial-read"
+        return (2, "serial-probe") if sent > 0 else (1, "connect")
+    if sent > 0 and (zeek_service or kind == "dicom"):
+        return 2, "request"
+    return 1, "connect"
+
+
+def classify_http(service, user, status, method, uri):
+    """(level, action) of an inbound HTTP request. Only the PACS uses HTTP Basic: there every
+    page needs the login, so a redirect is also an accepted one. The Digi answers any request
+    on port 80 with a redirect to HTTPS, whatever the credentials; its logins are in its syslog."""
+    if not user:
+        return 2, "http-request"
+    if service != "pacs" or not 200 <= status < 400:
+        return 3, "login-attempt"
+    if method in WRITE_METHODS and status < 300 and not SEARCH_URI.search(uri or ""):
+        return 5, "http-write"
+    return 4, "login-success"
 
 
 def load(path, default=None):
@@ -224,6 +269,7 @@ class Engine:
         self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
                                               urllib.request.HTTPSHandler(context=ctx))
         self.logged_in, self.next_try = False, 0
+        self.rescan = True
 
     def _get(self, path):
         req = urllib.request.Request(self.base + path, headers={"X-Requested-With": "OpenAPI",
@@ -239,23 +285,32 @@ class Engine:
             self.logged_in = r.status == 200
 
     def events(self, after):
+        """(events after an id, whether it is a full read). After every login it reads the whole
+        log: the nightly reset restores the engine's database, and its ids start again."""
         if time.time() < self.next_try:
-            return []
+            return [], False
         try:
             if not self.logged_in:
+                self.rescan = True
                 self._login()
-            d = self._get(f"/events?minEventId={after + 1}&limit=500")
+            full, out = self.rescan, []
+            while True:
+                d = self._get(f"/events?minEventId={1 if full else after + 1}&offset={len(out)}&limit=500")
+                page = ((d or {}).get("list") or {}).get("event") or []
+                page = page if isinstance(page, list) else [page]
+                out += page
+                if len(page) < 500:
+                    break
+            self.rescan = False
+            return sorted(out, key=lambda e: e["id"]), full
         except urllib.error.HTTPError as e:
             if e.code == 401:
                 self.logged_in = False
             self.next_try = time.time() + 30
-            return []
+            return [], False
         except (urllib.error.URLError, OSError):
             self.next_try = time.time() + 30          # engine still starting
-            return []
-        ev = ((d or {}).get("list") or {}).get("event") or []
-        ev = ev if isinstance(ev, list) else [ev]
-        return sorted(ev, key=lambda e: e["id"])
+            return [], False
 
 
 class Tail:
@@ -366,6 +421,12 @@ class Collector:
             return row[0] if row else "unknown"
         return self.site.owner(o)
 
+    def is_reply(self, local_port, proto):
+        """Traffic that leaves the tunnel address without being egress: the last packets of a
+        visitor's connection that Zeek had already closed (they come from an exposed port), or
+        the host's own ICMP errors. The connection itself already has its event."""
+        return proto == "icmp" or local_port in self.site.by_host
+
     # ------------------------------------------------------------------ parsers
     def zeek_conn(self, source, line):
         r = json.loads(line)
@@ -373,6 +434,8 @@ class Collector:
         if r["id.resp_h"] in self.site.gateways or r["id.orig_h"] in self.site.gateways and proto == "icmp":
             return                          # between a service and the host (ICMP, Docker's proxy)
         svc = self.egress_service(r, proto)
+        if svc == "unknown" and self.is_reply(r["id.orig_p"], proto):
+            return
         if svc:
             if r["id.resp_p"] == 53:
                 return                      # DNS egress comes from dns.log, with the name
@@ -383,20 +446,13 @@ class Collector:
             return
         service, port, kind = self.site.target(r["id.resp_h"], r["id.resp_p"])
         state, sent, got = r.get("conn_state"), r.get("orig_bytes") or 0, r.get("resp_bytes") or 0
-        if state in NO_HANDSHAKE:
-            level, action = 0, "scan" if service else "closed-port"
-        elif kind == "serial" and sent > 0:
-            level, action = 5, "serial-write"
-        elif kind == "serial" and got > 0:
-            level, action = 4, "serial-read"
-        elif sent > 0 and (r.get("service") or kind == "dicom"):
-            level, action = 2, "request"
-        else:
-            level, action = 1, "connect"
+        payload = bytes.fromhex(r.get("mh_payload") or "")
+        level, action = classify_conn(service, kind, state, sent, got, r.get("service"), payload)
         self.event(source, r["ts"], "inbound", level, action, src_ip=r["id.orig_h"], src_port=r["id.orig_p"],
                    service=service, dst_port=port, kind=kind, proto=proto, session_id=r["uid"],
                    zeek_service=r.get("service"), state=state, bytes_in=sent, bytes_out=got,
-                   duration=r.get("duration"), history=r.get("history"))
+                   duration=r.get("duration"), history=r.get("history"), payload=r.get("mh_payload"),
+                   clinical=clinical_protocol(payload))
 
     def zeek_http(self, source, line):
         r = json.loads(line)
@@ -409,14 +465,7 @@ class Collector:
             return
         service, port, kind = self.site.target(r["id.resp_h"], r["id.resp_p"])
         user, status, method = r.get("username"), r.get("status_code") or 0, r.get("method")
-        if user and 200 <= status < 300 and method in WRITE_METHODS:
-            level, action = 5, "http-write"
-        elif user and 200 <= status < 400:
-            level, action = 4, "login-success"
-        elif user:
-            level, action = 3, "login-attempt"
-        else:
-            level, action = 2, "http-request"
+        level, action = classify_http(service, user, status, method, r.get("uri"))
         token = self.site.honeytoken(r.get("uri"), r.get("referrer"))
         self.event(source, r["ts"], "inbound", level, action, src_ip=r["id.orig_h"], src_port=r["id.orig_p"],
                    service=service, dst_port=port, kind=kind, proto="tcp", username=user,
@@ -505,10 +554,18 @@ class Collector:
             return
         row = self.db.execute("SELECT pos FROM offsets WHERE path = 'engine:events'").fetchone()
         last = row[0] if row else 0
-        for e in self.engine.events(last):
-            self.stats["engine"][0] += 1
+        events, full = self.engine.events(last)
+        if full:
+            last = 0
+        for e in events:
             last = max(last, e["id"])
             name, outcome = e.get("name", ""), e.get("outcome")
+            ts = (e.get("eventTime") or {}).get("time") or e.get("dateTime")
+            if full and self.db.execute(
+                    "SELECT 1 FROM events WHERE ts = ? AND source = 'engine' AND "
+                    "json_extract(detail, '$.event') = ?", (ts / 1000, name)).fetchone():
+                continue                    # already stored before the reset or the restart
+            self.stats["engine"][0] += 1
             attrs = e.get("attributes", {}).get("entry") or []
             attrs = attrs if isinstance(attrs, list) else [attrs]
             kv = {}
@@ -526,7 +583,6 @@ class Collector:
                 level, action = 5, "engine-action"
             else:
                 level, action = 4, "engine-access"
-            ts = (e.get("eventTime") or {}).get("time") or e.get("dateTime")
             self.event("engine", ts / 1000, "inbound", level, action, src_ip=e.get("ipAddress"),
                        service="oie", kind="https", username=kv.get("username"),
                        internal=not e.get("ipAddress"), event=name,

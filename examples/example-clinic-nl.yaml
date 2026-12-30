@@ -74,9 +74,9 @@ egress:                    # controlled egress (data control), applied by the fi
 
 observer:                  # capture of all the site's traffic (tunnel interface, or a mirror of
                            # the exposed services' networks in local mode): pcap ring + Zeek
-  pcap_ring_mb: 2048       # total size of the pcap ring (oldest files overwritten)
+  pcap_ring_mb: 10240      # total size of the pcap ring (oldest files overwritten)
   pcap_file_mb: 64         # size of each pcap file (gzip-compressed once full)
-  zeek_retention_days: 45  # Zeek logs older than this are deleted; covers the 5-week exposure
+  zeek_retention_days: 365 # Zeek logs older than this are deleted; covers several months of exposure
 
 grafana:                   # dashboard on the collector's database; login required (password in
                            # site.lock.json). Only on a management address, never the honeypot's.

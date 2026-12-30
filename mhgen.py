@@ -154,9 +154,9 @@ EXPOSURE_MODES = ("local", "wireguard")
 # management address (loopback for now; the management VPN address in deployment).
 GRAFANA_DEFAULTS = {"listen": "127.0.0.1", "port": 3000}
 # internal_sources: our own addresses (tests, monitoring), tagged internal by the collector.
-# zeek_retention_days default covers the 5-week exposure with a margin, so Zeek keeps
+# zeek_retention_days default covers an exposure of several months with a margin, so Zeek keeps
 # every log until the campaign is pulled off the host; the pcap ring is bounded by size.
-OBSERVER_DEFAULTS = {"pcap_ring_mb": 2048, "pcap_file_mb": 64, "zeek_retention_days": 45,
+OBSERVER_DEFAULTS = {"pcap_ring_mb": 10240, "pcap_file_mb": 64, "zeek_retention_days": 365,
                      "internal_sources": []}
 WG_KEY_RE = r"[A-Za-z0-9+/]{42}[AEIMQUYcgkosw480]="     # a WireGuard public key (base64, 32 bytes)
 # Who else is connected to a serial port's TCP service, besides a visitor:
@@ -373,7 +373,7 @@ def validate(site):
         errs.append("grafana.listen: an IP address of this machine (loopback, or the management VPN address)")
     if not isinstance(gf.get("port", 3000), int) or not 1024 <= gf.get("port", 3000) <= 65535:
         errs.append("grafana.port: 1024-65535")
-    if ob.get("pcap_ring_mb", 2048) < 2 * ob.get("pcap_file_mb", 64):
+    if ob.get("pcap_ring_mb", 10240) < 2 * ob.get("pcap_file_mb", 64):
         errs.append("observer.pcap_ring_mb: at least two pcap files (2 x pcap_file_mb)")
     for n in eg.get("allow_from") or []:
         if n not in exposed:
@@ -986,6 +986,9 @@ def generate(site, outdir):
 
     for n, _ in edge:           # see EGRESS_DEFAULTS: DNS through the firewall, not the host
         services[n]["dns"] = [str(x) for x in eg["dns_servers"]]
+        # no search domain: Docker would copy the host's (its organisation), visible from inside the
+        # container and sent to the resolvers, which gives the real location away
+        services[n]["dns_search"] = ["."]
     compose = {"name": project, "services": services}
     if volumes:
         compose["volumes"] = volumes
